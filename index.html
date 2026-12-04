@@ -88,7 +88,8 @@ input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);back
     <h2 id="form-title" style="margin-top:0">Nouvelle séance</h2>
     <label for="f-date">Date</label><input id="f-date" type="date">
     <label for="f-km">Distance parcourue (km)</label><input id="f-km" type="number" inputmode="decimal" step="0.01" min="0" placeholder="ex. 5,20">
-    <label for="f-sp">Vitesse de marche rapide (km/h)</label><input id="f-sp" type="number" inputmode="decimal" step="0.1" min="0" placeholder="ex. 6,5">
+    <label>Allure de marche rapide (min/km)</label>
+    <div style="display:flex;gap:8px;align-items:center"><input id="f-pm" type="number" inputmode="numeric" step="1" min="0" placeholder="min" aria-label="Minutes par km"><b>:</b><input id="f-ps" type="number" inputmode="numeric" step="1" min="0" max="59" placeholder="sec" aria-label="Secondes par km"><span style="color:var(--mu)">/km</span></div>
     <label for="f-in">Dénivelé moyen (% de pente)</label><input id="f-in" type="number" inputmode="decimal" step="0.5" min="0" max="40" placeholder="ex. 8">
     <div class="pre" id="pre">Durée estimée et dénivelé apparaîtront ici.</div>
     <button class="btn" id="save">Enregistrer la séance</button>
@@ -114,8 +115,9 @@ input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);back
   </div>
   <div class="card hint">
     <b>Méthode de calcul</b><br>
+    • L'allure saisie (min/km) est convertie en vitesse : km/h = 60 ÷ allure en minutes.<br>
     • Durée = distance ÷ vitesse.<br>
-    • Vitesse moyenne = distance totale ÷ durée totale.<br>
+    • Allure moyenne = durée totale ÷ distance totale.<br>
     • Pente moyenne pondérée par la distance.<br>
     • Dénivelé positif estimé = distance × pente %.
   </div>
@@ -142,6 +144,7 @@ const pad=n=>String(n).padStart(2,'0');
 const fmt=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parse=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+function fmtPace(sec){const s=Math.round(sec);return `${Math.floor(s/60)}:${pad(s%60)}`}
 const dur=h=>{const m=Math.round(h*60);return m>=60?`${Math.floor(m/60)} h ${pad(m%60)}`:`${m} min`};
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('s');setTimeout(()=>e.classList.remove('s'),1800)}
 function isoWeek(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const n=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-n);const y=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y)/864e5+1)/7)}
@@ -183,8 +186,8 @@ function short(g,r){
 let gran='week',off=0,metric='km';
 const METRICS={
   km:{l:'Distance',u:'km',f:a=>a.km,d:1,bar:1},
-  speed:{l:'Vitesse moy.',u:'km/h',f:a=>a.speed,d:2},
-  smax:{l:'Vitesse max',u:'km/h',f:a=>a.smax,d:1},
+  speed:{l:'Allure moy.',u:'min/km',f:a=>3600/a.speed,t:fmtPace,inv:1},
+  smax:{l:'Meilleure allure',u:'min/km',f:a=>3600/a.smax,t:fmtPace,inv:1},
   inc:{l:'Pente moy.',u:'%',f:a=>a.inc,d:1},
   elev:{l:'Dénivelé',u:'m',f:a=>a.elev,d:0,bar:1},
   h:{l:'Durée',u:'h',f:a=>a.h,d:1,bar:1},
@@ -211,9 +214,9 @@ function renderDash(){
     kpi('Total parcouru',nf(a.km,2),'km',delta(a.km,p&&p.km),'big')+
     kpi('Séances',a.n,'',delta(a.n,p&&p.n))+
     kpi('Durée de marche',dur(a.h),'',delta(a.h,p&&p.h))+
-    kpi('Vitesse moyenne',nf(a.speed,2),'km/h',delta(a.speed,p&&p.speed))+
-    kpi('Vitesse max',nf(a.smax,1),'km/h')+
-    kpi('Vitesse min',nf(a.smin,1),'km/h')+
+    kpi('Allure moyenne',fmtPace(3600/a.speed),'/km',delta(3600/a.speed,p&&3600/p.speed,-1)+`<div class="d" style="color:var(--mu)">${nf(a.speed,1)} km/h</div>`)+
+    kpi('Allure la plus rapide',fmtPace(3600/a.smax),'/km',`<div class="d" style="color:var(--mu)">${nf(a.smax,1)} km/h</div>`)+
+    kpi('Allure la plus lente',fmtPace(3600/a.smin),'/km',`<div class="d" style="color:var(--mu)">${nf(a.smin,1)} km/h</div>`)+
     kpi('Pente moyenne',nf(a.inc,1),'%',delta(a.inc,p&&p.inc))+
     kpi('Pente max',nf(a.imax,1),'%')+
     kpi('Dénivelé positif estimé',nf(a.elev,0),'m',delta(a.elev,p&&p.elev))+
@@ -231,25 +234,25 @@ function renderChart(){
   let mx=Math.max(...vals),mn=M.bar?0:Math.min(...vals);
   if(!M.bar){const pad=(mx-mn)*.2||mx*.1||1;mn=Math.max(0,mn-pad);mx+=pad}
   if(mx===mn)mx=mn+1;
-  const y=v=>T+ih-(v-mn)/(mx-mn)*ih,bw=iw/N,cx=i=>L+bw*i+bw/2;
+  const y=v=>M.inv?T+(v-mn)/(mx-mn)*ih:T+ih-(v-mn)/(mx-mn)*ih,bw=iw/N,cx=i=>L+bw*i+bw/2;
   let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Évolution ${M.l}">`;
   for(let i=0;i<=4;i++){const v=mn+(mx-mn)*i/4,yy=y(v);
-    s+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--bd)"/><text x="${L-4}" y="${yy+3}" text-anchor="end">${nf(v,mx-mn<1.5?2:mx-mn<5?1:0)}</text>`}
+    s+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--bd)"/><text x="${L-4}" y="${yy+3}" text-anchor="end">${M.t?M.t(v):nf(v,mx-mn<1.5?2:mx-mn<5?1:0)}</text>`}
   const every=Math.ceil(N/7);
   pts.forEach((p,i)=>{if(i%every===(N-1)%every)s+=`<text x="${cx(i)}" y="${H-8}" text-anchor="middle">${p.x}</text>`});
   if(M.bar){
     pts.forEach((p,i)=>{if(p.v==null)return;const h=y(mn)-y(p.v);
       s+=`<rect x="${cx(i)-bw*.33}" y="${y(p.v)}" width="${bw*.66}" height="${Math.max(h,1)}" rx="3" fill="var(--ac)" opacity="${i===N-1?1:.6}"/>`;
-      if(N<=12)s+=`<text x="${cx(i)}" y="${y(p.v)-3}" text-anchor="middle" style="fill:var(--tx);font-size:9px">${nf(p.v,M.d)}</text>`});
+      if(N<=12)s+=`<text x="${cx(i)}" y="${y(p.v)-3}" text-anchor="middle" style="fill:var(--tx);font-size:9px">${M.t?M.t(p.v):nf(p.v,M.d)}</text>`});
   }else{
     let d='',pen=false;
     pts.forEach((p,i)=>{if(p.v==null){pen=false;return}d+=(pen?'L':'M')+cx(i)+' '+y(p.v);pen=true});
     s+=`<path d="${d}" fill="none" stroke="var(--ac)" stroke-width="2.5" stroke-linejoin="round"/>`;
     pts.forEach((p,i)=>{if(p.v==null)return;
       s+=`<circle cx="${cx(i)}" cy="${y(p.v)}" r="${i===N-1?5:3.5}" fill="var(--ac)"/>`;
-      if(N<=12)s+=`<text x="${cx(i)}" y="${y(p.v)-8}" text-anchor="middle" style="fill:var(--tx);font-size:9px">${nf(p.v,M.d)}</text>`});
+      if(N<=12)s+=`<text x="${cx(i)}" y="${y(p.v)-8}" text-anchor="middle" style="fill:var(--tx);font-size:9px">${M.t?M.t(p.v):nf(p.v,M.d)}</text>`});
   }
-  $('#chart').innerHTML=s+`</svg><div class="hint">${M.l}${M.u?' ('+M.u+')':''} · ${N} dernier${N>1?'s':''} ${{day:'jours',week:'semaines',month:'mois',year:'ans'}[gran]}</div>`;
+  $('#chart').innerHTML=s+`</svg><div class="hint">${M.l}${M.u?' ('+M.u+')':''}${M.inv?' · plus haut = plus rapide':''} · ${N} dernier${N>1?'s':''} ${{day:'jours',week:'semaines',month:'mois',year:'ans'}[gran]}</div>`;
 }
 
 function renderRecords(){
@@ -261,7 +264,7 @@ function renderRecords(){
   $('#records').innerHTML=
     row('Cumul total',nf(A.km,1)+' km',`${A.n} séances · ${dur(A.h)}`)+
     row('Plus longue distance',nf(lk.km,2)+' km',d(lk))+
-    row('Vitesse la plus élevée',nf(fs.speed,1)+' km/h',d(fs))+
+    row('Meilleure allure',fmtPace(3600/fs.speed)+' /km',d(fs))+
     row('Pente la plus forte',nf(st.incline,1)+' %',d(st))+
     row('Plus gros dénivelé',nf(el.km*1000*el.incline/100,0)+' m',d(el));
 }
@@ -271,31 +274,34 @@ function renderHist(){
   const h=$('#hist');
   if(!S.length){h.innerHTML='<div class="empty">Aucune séance.</div>';return}
   h.innerHTML=[...S].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(s=>
-    `<div class="row" data-id="${s.id}" style="cursor:pointer"><div><b>${parse(s.date).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</b><br><span>${nf(s.speed,1)} km/h · ${nf(s.incline,1)} % · ${dur(s.km/s.speed)}</span></div><div class="r"><b>${nf(s.km,2)} km</b><br><span>${nf(s.km*1000*s.incline/100,0)} m D+</span></div></div>`).join('');
+    `<div class="row" data-id="${s.id}" style="cursor:pointer"><div><b>${parse(s.date).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</b><br><span>${fmtPace(3600/s.speed)} /km · ${nf(s.incline,1)} % · ${dur(s.km/s.speed)}</span></div><div class="r"><b>${nf(s.km,2)} km</b><br><span>${nf(s.km*1000*s.incline/100,0)} m D+</span></div></div>`).join('');
 }
 
 /* ---------- formulaire ---------- */
 let editId=null;
 const num=id=>parseFloat(String($(id).value).replace(',','.'));
+const paceSec=()=>{const m=parseFloat($('#f-pm').value),s=parseFloat($('#f-ps').value||0);return m>=0?m*60+(isNaN(s)?0:s):NaN};
+const speedFromForm=()=>{const t=paceSec();return t>0?3600/t:NaN};
 function preview(){
-  const km=num('#f-km'),sp=num('#f-sp'),inc=num('#f-in');
+  const km=num('#f-km'),sp=speedFromForm(),inc=num('#f-in');
   $('#pre').innerHTML=(km>0&&sp>0)
     ?`⏱️ Durée estimée : <b>${dur(km/sp)}</b>`+(inc>=0?` · ⛰️ Dénivelé estimé : <b>${nf(km*1000*inc/100,0)} m</b>`:'')
     :'Durée estimée et dénivelé apparaîtront ici.';
 }
-function resetForm(){editId=null;$('#f-date').value=fmt(new Date());['#f-km','#f-sp','#f-in'].forEach(i=>$(i).value='');
+function resetForm(){editId=null;$('#f-date').value=fmt(new Date());['#f-km','#f-pm','#f-ps','#f-in'].forEach(i=>$(i).value='');
   $('#form-title').textContent='Nouvelle séance';$('#cancel').hidden=$('#del').hidden=true;$('#save').textContent='Enregistrer la séance';preview()}
 function editSession(id){
   const s=S.find(x=>x.id==id);if(!s)return;editId=s.id;
-  $('#f-date').value=s.date;$('#f-km').value=s.km;$('#f-sp').value=s.speed;$('#f-in').value=s.incline;
+  $('#f-date').value=s.date;$('#f-km').value=s.km;{const t=Math.round(3600/s.speed);$('#f-pm').value=Math.floor(t/60);$('#f-ps').value=t%60}$('#f-in').value=s.incline;
   $('#form-title').textContent='Modifier la séance';$('#cancel').hidden=$('#del').hidden=false;$('#save').textContent='Mettre à jour';
   preview();show('add');
 }
 $('#save').onclick=()=>{
-  const date=$('#f-date').value,km=num('#f-km'),speed=num('#f-sp'),incline=num('#f-in');
+  const date=$('#f-date').value,km=num('#f-km'),speed=speedFromForm(),incline=num('#f-in');
   if(!date)return toast('Date manquante');
   if(!(km>0&&km<=100))return toast('Distance invalide');
-  if(!(speed>=1&&speed<=25))return toast('Vitesse invalide (1–25 km/h)');
+  if(parseFloat($('#f-ps').value||0)>59)return toast('Secondes : 0 à 59');
+  if(!(paceSec()>=120&&paceSec()<=1800))return toast('Allure invalide (2:00 à 30:00 min/km)');
   if(!(incline>=0&&incline<=40))return toast('Pente invalide (0–40 %)');
   if(editId){Object.assign(S.find(x=>x.id==editId),{date,km,speed,incline});toast('Séance mise à jour')}
   else{S.push({id:Date.now(),date,km,speed,incline});toast('Séance enregistrée ✔')}
@@ -303,7 +309,7 @@ $('#save').onclick=()=>{
 };
 $('#cancel').onclick=()=>{resetForm();show('hist')};
 $('#del').onclick=()=>{if(confirm('Supprimer cette séance ?')){S=S.filter(x=>x.id!=editId);save();resetForm();refresh();show('hist');toast('Supprimée')}};
-['#f-km','#f-sp','#f-in'].forEach(i=>$(i).addEventListener('input',preview));
+['#f-km','#f-pm','#f-ps','#f-in'].forEach(i=>$(i).addEventListener('input',preview));
 $('#hist').onclick=e=>{const r=e.target.closest('[data-id]');if(r)editSession(r.dataset.id)};
 
 /* ---------- navigation ---------- */
@@ -319,8 +325,8 @@ function refresh(){renderDash();renderHist()}
 function dl(name,type,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 $('#exp-json').onclick=()=>dl(`tapis-sauvegarde-${fmt(new Date())}.json`,'application/json',JSON.stringify(S,null,1));
 $('#exp-csv').onclick=()=>{
-  const rows=['Date;Distance (km);Vitesse (km/h);Pente moyenne (%);Duree (min);Denivele estime (m)'];
-  [...S].sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>rows.push([s.date,s.km,s.speed,s.incline,Math.round(s.km/s.speed*60),Math.round(s.km*1000*s.incline/100)].map(v=>String(v).replace('.',',')).join(';')));
+  const rows=['Date;Distance (km);Allure (min/km);Vitesse (km/h);Pente moyenne (%);Duree (min);Denivele estime (m)'];
+  [...S].sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>rows.push([s.date,s.km,fmtPace(3600/s.speed),s.speed.toFixed(2),s.incline,Math.round(s.km/s.speed*60),Math.round(s.km*1000*s.incline/100)].map(v=>String(v).replace('.',',')).join(';')));
   dl(`tapis-${fmt(new Date())}.csv`,'text/csv;charset=utf-8','﻿'+rows.join('\n'));
 };
 $('#imp').onclick=()=>$('#imp-file').click();
