@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>Suivi Tapis</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f1f5f9;--card:#fff;--tx:#0f172a;--mu:#64748b;--ac:#0891b2;--ac2:#0e7490;--bd:#e2e8f0;--ok:#16a34a;--ko:#dc2626;--in:#f1f5f9}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#162033;--tx:#f1f5f9;--mu:#94a3b8;--ac:#22d3ee;--ac2:#67e8f9;--bd:#27344a;--in:#0f1a2c}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,Roboto,sans-serif;padding-bottom:84px}
+header{padding:16px 16px 4px;padding-top:max(16px,env(safe-area-inset-top))}
+h1{font-size:20px;margin:0}
+main{padding:8px 16px;max-width:720px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin:10px 0}
+.seg{display:flex;background:var(--in);border-radius:12px;padding:3px;gap:2px}
+.seg button{flex:1;border:0;background:none;color:var(--mu);padding:9px 4px;border-radius:10px;font:600 14px inherit;font-family:inherit}
+.seg button.on{background:var(--card);color:var(--ac);box-shadow:0 1px 3px #0003}
+.nav{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
+.nav button{border:1px solid var(--bd);background:var(--card);color:var(--tx);width:44px;height:44px;border-radius:12px;font-size:20px}
+.nav button:disabled{opacity:.35}
+.nav div{text-align:center;font-weight:600}
+.nav small{display:block;color:var(--mu);font-weight:400}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px}
+.kpi .l{color:var(--mu);font-size:12.5px}
+.kpi .v{font-size:24px;font-weight:700;margin-top:2px}
+.kpi .v small{font-size:13px;color:var(--mu);font-weight:500}
+.kpi.big{grid-column:span 2;background:linear-gradient(135deg,var(--ac2),var(--ac));border:0;color:#042f3a}
+.kpi.big .l{color:#042f3acc}.kpi.big .v{font-size:36px}.kpi.big .v small{color:#042f3acc}
+.d{font-size:12px;font-weight:600;margin-top:2px}.up{color:var(--ok)}.dn{color:var(--ko)}.kpi.big .d{color:#042f3a}
+h2{font-size:15px;margin:18px 0 6px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.chips button{flex:none;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:99px;padding:7px 12px;font:inherit;font-size:13px}
+.chips button.on{background:var(--ac);color:#042f3a;border-color:var(--ac);font-weight:700}
+svg text{fill:var(--mu);font-size:10px}
+.empty{text-align:center;color:var(--mu);padding:24px 8px}
+label{display:block;font-size:13px;color:var(--mu);margin:12px 0 4px}
+input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);background:var(--in);color:var(--tx);font:inherit;font-size:18px}
+.btn{width:100%;padding:15px;border:0;border-radius:14px;background:var(--ac);color:#042f3a;font:700 17px inherit;font-family:inherit;margin-top:18px}
+.btn.sec{background:var(--in);color:var(--tx);border:1px solid var(--bd);margin-top:10px;font-size:15px}
+.btn.del{background:none;color:var(--ko);border:1px solid var(--ko);font-size:15px;margin-top:10px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--bd)}
+.row:last-child{border:0}.row b{font-size:16px}.row span{color:var(--mu);font-size:13px}
+.row .r{text-align:right}
+.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button{flex:1;border:0;background:none;color:var(--mu);padding:10px 0 8px;font:600 11px inherit;font-family:inherit}
+.tabs button i{display:block;font-style:normal;font-size:22px}
+.tabs button.on{color:var(--ac)}
+.view{display:none}.view.on{display:block}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:99px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+#toast.s{opacity:1}
+.hint{color:var(--mu);font-size:12.5px;margin-top:6px}
+.pre{background:var(--in);border-radius:12px;padding:10px;font-size:14px;margin-top:12px}
+</style>
+</head>
+<body>
+<header><h1>🚶 Suivi Tapis de Marche</h1></header>
+<main>
+
+<section id="v-dash" class="view on">
+  <div class="seg" id="gran">
+    <button data-g="day">Jour</button><button data-g="week" class="on">Semaine</button>
+    <button data-g="month">Mois</button><button data-g="year">Année</button>
+  </div>
+  <div class="nav">
+    <button id="prev" aria-label="Précédent">‹</button>
+    <div id="plabel"></div>
+    <button id="next" aria-label="Suivant">›</button>
+  </div>
+  <div class="grid" id="kpis"></div>
+
+  <h2>Progression</h2>
+  <div class="card">
+    <div class="chips" id="metrics"></div>
+    <div id="chart"></div>
+  </div>
+
+  <h2>Records (toutes séances)</h2>
+  <div class="card" id="records"></div>
+</section>
+
+<section id="v-add" class="view">
+  <div class="card">
+    <h2 id="form-title" style="margin-top:0">Nouvelle séance</h2>
+    <label for="f-date">Date</label><input id="f-date" type="date">
+    <label for="f-km">Distance parcourue (km)</label><input id="f-km" type="number" inputmode="decimal" step="0.01" min="0" placeholder="ex. 5,20">
+    <label for="f-sp">Vitesse de marche rapide (km/h)</label><input id="f-sp" type="number" inputmode="decimal" step="0.1" min="0" placeholder="ex. 6,5">
+    <label for="f-in">Dénivelé moyen (% de pente)</label><input id="f-in" type="number" inputmode="decimal" step="0.5" min="0" max="40" placeholder="ex. 8">
+    <div class="pre" id="pre">Durée estimée et dénivelé apparaîtront ici.</div>
+    <button class="btn" id="save">Enregistrer la séance</button>
+    <button class="btn sec" id="cancel" hidden>Annuler la modification</button>
+    <button class="btn del" id="del" hidden>Supprimer cette séance</button>
+  </div>
+</section>
+
+<section id="v-hist" class="view">
+  <h2>Historique</h2>
+  <div class="card" id="hist"></div>
+</section>
+
+<section id="v-data" class="view">
+  <h2>Données</h2>
+  <div class="card">
+    <p class="hint" style="margin-top:0">Les données sont stockées uniquement sur ce téléphone. Pensez à exporter régulièrement une sauvegarde.</p>
+    <button class="btn sec" id="exp-json">Exporter une sauvegarde (JSON)</button>
+    <button class="btn sec" id="exp-csv">Exporter pour Excel (CSV)</button>
+    <button class="btn sec" id="imp">Importer une sauvegarde (JSON)</button>
+    <input type="file" id="imp-file" accept=".json,application/json" hidden>
+    <button class="btn del" id="wipe">Effacer toutes les données</button>
+  </div>
+  <div class="card hint">
+    <b>Méthode de calcul</b><br>
+    • Durée = distance ÷ vitesse.<br>
+    • Vitesse moyenne = distance totale ÷ durée totale.<br>
+    • Pente moyenne pondérée par la distance.<br>
+    • Dénivelé positif estimé = distance × pente %.
+  </div>
+</section>
+</main>
+
+<nav class="tabs">
+  <button data-v="dash" class="on"><i>📊</i>Bilan</button>
+  <button data-v="add"><i>➕</i>Séance</button>
+  <button data-v="hist"><i>🗓️</i>Historique</button>
+  <button data-v="data"><i>💾</i>Données</button>
+</nav>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const KEY='tapis_sessions_v1';
+let S=[];
+try{S=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){S=[]}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Stockage indisponible')}};
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const nf=(n,d=1)=>n.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pad=n=>String(n).padStart(2,'0');
+const fmt=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const dur=h=>{const m=Math.round(h*60);return m>=60?`${Math.floor(m/60)} h ${pad(m%60)}`:`${m} min`};
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('s');setTimeout(()=>e.classList.remove('s'),1800)}
+function isoWeek(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const n=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-n);const y=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y)/864e5+1)/7)}
+
+/* ---------- agrégation ---------- */
+function agg(l){
+  if(!l.length)return null;
+  const km=l.reduce((a,s)=>a+s.km,0), h=l.reduce((a,s)=>a+s.km/s.speed,0);
+  return{n:l.length,km,h,
+    speed:km/h,smax:Math.max(...l.map(s=>s.speed)),smin:Math.min(...l.map(s=>s.speed)),
+    inc:l.reduce((a,s)=>a+s.incline*s.km,0)/km,imax:Math.max(...l.map(s=>s.incline)),
+    elev:l.reduce((a,s)=>a+s.km*1000*s.incline/100,0),kmax:Math.max(...l.map(s=>s.km)),
+    days:new Set(l.map(s=>s.date)).size};
+}
+function range(g,o){
+  const t=new Date();t.setHours(0,0,0,0);let s,e;
+  if(g==='day'){s=addDays(t,o);e=s}
+  else if(g==='week'){const m=addDays(t,-((t.getDay()+6)%7));s=addDays(m,7*o);e=addDays(s,6)}
+  else if(g==='month'){s=new Date(t.getFullYear(),t.getMonth()+o,1);e=new Date(t.getFullYear(),t.getMonth()+o+1,0)}
+  else{s=new Date(t.getFullYear()+o,0,1);e=new Date(t.getFullYear()+o,11,31)}
+  return{s,e};
+}
+const inRange=r=>S.filter(x=>x.date>=fmt(r.s)&&x.date<=fmt(r.e));
+function label(g,r){
+  const o={day:'numeric',month:'short'};
+  if(g==='day')return[r.s.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),''];
+  if(g==='week')return[`Semaine ${isoWeek(r.s)} · ${r.s.getFullYear()}`,`${r.s.toLocaleDateString('fr-FR',o)} – ${r.e.toLocaleDateString('fr-FR',o)}`];
+  if(g==='month')return[r.s.toLocaleDateString('fr-FR',{month:'long',year:'numeric'}),''];
+  return[String(r.s.getFullYear()),''];
+}
+function short(g,r){
+  if(g==='day')return`${r.s.getDate()}/${r.s.getMonth()+1}`;
+  if(g==='week')return'S'+isoWeek(r.s);
+  if(g==='month')return r.s.toLocaleDateString('fr-FR',{month:'short'}).replace('.','');
+  return String(r.s.getFullYear());
+}
+
+/* ---------- tableau de bord ---------- */
+let gran='week',off=0,metric='km';
+const METRICS={
+  km:{l:'Distance',u:'km',f:a=>a.km,d:1,bar:1},
+  speed:{l:'Vitesse moy.',u:'km/h',f:a=>a.speed,d:2},
+  smax:{l:'Vitesse max',u:'km/h',f:a=>a.smax,d:1},
+  inc:{l:'Pente moy.',u:'%',f:a=>a.inc,d:1},
+  elev:{l:'Dénivelé',u:'m',f:a=>a.elev,d:0,bar:1},
+  h:{l:'Durée',u:'h',f:a=>a.h,d:1,bar:1},
+  n:{l:'Séances',u:'',f:a=>a.n,d:0,bar:1}
+};
+const NB={day:14,week:12,month:12,year:5};
+
+function delta(cur,prev,better=1){
+  if(prev==null||prev===0||cur==null)return'';
+  const p=(cur-prev)/prev*100;if(Math.abs(p)<.05)return'<div class="d">= stable vs précédent</div>';
+  const cls=p*better>0?'up':'dn';
+  return`<div class="d ${cls}">${p>0?'▲':'▼'} ${nf(Math.abs(p),1)} % vs précédent</div>`;
+}
+function kpi(l,v,u,extra='',cls=''){return`<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}<small> ${u}</small></div>${extra}</div>`}
+
+function renderDash(){
+  const r=range(gran,off),a=agg(inRange(r)),p=agg(inRange(range(gran,off-1)));
+  const[l1,l2]=label(gran,r);
+  $('#plabel').innerHTML=`${l1}<small>${l2}</small>`;
+  $('#next').disabled=off>=0;
+  const k=$('#kpis');
+  if(!a){k.innerHTML='<div class="kpi" style="grid-column:span 2"><div class="empty">Aucune séance sur cette période.</div></div>'}
+  else k.innerHTML=
+    kpi('Total parcouru',nf(a.km,2),'km',delta(a.km,p&&p.km),'big')+
+    kpi('Séances',a.n,'',delta(a.n,p&&p.n))+
+    kpi('Durée de marche',dur(a.h),'',delta(a.h,p&&p.h))+
+    kpi('Vitesse moyenne',nf(a.speed,2),'km/h',delta(a.speed,p&&p.speed))+
+    kpi('Vitesse max',nf(a.smax,1),'km/h')+
+    kpi('Vitesse min',nf(a.smin,1),'km/h')+
+    kpi('Pente moyenne',nf(a.inc,1),'%',delta(a.inc,p&&p.inc))+
+    kpi('Pente max',nf(a.imax,1),'%')+
+    kpi('Dénivelé positif estimé',nf(a.elev,0),'m',delta(a.elev,p&&p.elev))+
+    kpi('Plus longue séance',nf(a.kmax,2),'km');
+  renderChart();renderRecords();
+}
+
+function renderChart(){
+  $('#metrics').innerHTML=Object.entries(METRICS).map(([k,m])=>`<button data-m="${k}" class="${k===metric?'on':''}">${m.l}</button>`).join('');
+  const M=METRICS[metric],N=NB[gran],pts=[];
+  for(let i=N-1;i>=0;i--){const r=range(gran,off-i),a=agg(inRange(r));pts.push({x:short(gran,r),v:a?M.f(a):null})}
+  const vals=pts.filter(p=>p.v!=null).map(p=>p.v);
+  if(!vals.length){$('#chart').innerHTML='<div class="empty">Pas de données à afficher.</div>';return}
+  const W=360,H=210,L=34,R=8,T=14,B=26,iw=W-L-R,ih=H-T-B;
+  let mx=Math.max(...vals),mn=M.bar?0:Math.min(...vals);
+  if(!M.bar){const pad=(mx-mn)*.2||mx*.1||1;mn=Math.max(0,mn-pad);mx+=pad}
+  if(mx===mn)mx=mn+1;
+  const y=v=>T+ih-(v-mn)/(mx-mn)*ih,bw=iw/N,cx=i=>L+bw*i+bw/2;
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Évolution ${M.l}">`;
+  for(let i=0;i<=4;i++){const v=mn+(mx-mn)*i/4,yy=y(v);
+    s+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--bd)"/><text x="${L-4}" y="${yy+3}" text-anchor="end">${nf(v,mx-mn<1.5?2:mx-mn<5?1:0)}</text>`}
+  const every=Math.ceil(N/7);
+  pts.forEach((p,i)=>{if(i%every===(N-1)%every)s+=`<text x="${cx(i)}" y="${H-8}" text-anchor="middle">${p.x}</text>`});
+  if(M.bar){
+    pts.forEach((p,i)=>{if(p.v==null)return;const h=y(mn)-y(p.v);
+      s+=`<rect x="${cx(i)-bw*.33}" y="${y(p.v)}" width="${bw*.66}" height="${Math.max(h,1)}" rx="3" fill="var(--ac)" opacity="${i===N-1?1:.6}"/>`;
+      if(N<=12)s+=`<text x="${cx(i)}" y="${y(p.v)-3}" text-anchor="middle" style="fill:var(--tx);font-size:9px">${nf(p.v,M.d)}</text>`});
+  }else{
+    let d='',pen=false;
+    pts.forEach((p,i)=>{if(p.v==null){pen=false;return}d+=(pen?'L':'M')+cx(i)+' '+y(p.v);pen=true});
+    s+=`<path d="${d}" fill="none" stroke="var(--ac)" stroke-width="2.5" stroke-linejoin="round"/>`;
+    pts.forEach((p,i)=>{if(p.v==null)return;
+      s+=`<circle cx="${cx(i)}" cy="${y(p.v)}" r="${i===N-1?5:3.5}" fill="var(--ac)"/>`;
+      if(N<=12)s+=`<text x="${cx(i)}" y="${y(p.v)-8}" text-anchor="middle" style="fill:var(--tx);font-size:9px">${nf(p.v,M.d)}</text>`});
+  }
+  $('#chart').innerHTML=s+`</svg><div class="hint">${M.l}${M.u?' ('+M.u+')':''} · ${N} dernier${N>1?'s':''} ${{day:'jours',week:'semaines',month:'mois',year:'ans'}[gran]}</div>`;
+}
+
+function renderRecords(){
+  if(!S.length){$('#records').innerHTML='<div class="empty">Enregistrez votre première séance.</div>';return}
+  const best=(f)=>S.reduce((a,b)=>f(b)>f(a)?b:a);
+  const d=s=>parse(s.date).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
+  const A=agg(S),lk=best(s=>s.km),fs=best(s=>s.speed),st=best(s=>s.incline),el=best(s=>s.km*s.incline);
+  const row=(a,b,c)=>`<div class="row"><div><b>${a}</b><br><span>${c}</span></div><div class="r"><b>${b}</b></div></div>`;
+  $('#records').innerHTML=
+    row('Cumul total',nf(A.km,1)+' km',`${A.n} séances · ${dur(A.h)}`)+
+    row('Plus longue distance',nf(lk.km,2)+' km',d(lk))+
+    row('Vitesse la plus élevée',nf(fs.speed,1)+' km/h',d(fs))+
+    row('Pente la plus forte',nf(st.incline,1)+' %',d(st))+
+    row('Plus gros dénivelé',nf(el.km*1000*el.incline/100,0)+' m',d(el));
+}
+
+/* ---------- historique ---------- */
+function renderHist(){
+  const h=$('#hist');
+  if(!S.length){h.innerHTML='<div class="empty">Aucune séance.</div>';return}
+  h.innerHTML=[...S].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(s=>
+    `<div class="row" data-id="${s.id}" style="cursor:pointer"><div><b>${parse(s.date).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</b><br><span>${nf(s.speed,1)} km/h · ${nf(s.incline,1)} % · ${dur(s.km/s.speed)}</span></div><div class="r"><b>${nf(s.km,2)} km</b><br><span>${nf(s.km*1000*s.incline/100,0)} m D+</span></div></div>`).join('');
+}
+
+/* ---------- formulaire ---------- */
+let editId=null;
+const num=id=>parseFloat(String($(id).value).replace(',','.'));
+function preview(){
+  const km=num('#f-km'),sp=num('#f-sp'),inc=num('#f-in');
+  $('#pre').innerHTML=(km>0&&sp>0)
+    ?`⏱️ Durée estimée : <b>${dur(km/sp)}</b>`+(inc>=0?` · ⛰️ Dénivelé estimé : <b>${nf(km*1000*inc/100,0)} m</b>`:'')
+    :'Durée estimée et dénivelé apparaîtront ici.';
+}
+function resetForm(){editId=null;$('#f-date').value=fmt(new Date());['#f-km','#f-sp','#f-in'].forEach(i=>$(i).value='');
+  $('#form-title').textContent='Nouvelle séance';$('#cancel').hidden=$('#del').hidden=true;$('#save').textContent='Enregistrer la séance';preview()}
+function editSession(id){
+  const s=S.find(x=>x.id==id);if(!s)return;editId=s.id;
+  $('#f-date').value=s.date;$('#f-km').value=s.km;$('#f-sp').value=s.speed;$('#f-in').value=s.incline;
+  $('#form-title').textContent='Modifier la séance';$('#cancel').hidden=$('#del').hidden=false;$('#save').textContent='Mettre à jour';
+  preview();show('add');
+}
+$('#save').onclick=()=>{
+  const date=$('#f-date').value,km=num('#f-km'),speed=num('#f-sp'),incline=num('#f-in');
+  if(!date)return toast('Date manquante');
+  if(!(km>0&&km<=100))return toast('Distance invalide');
+  if(!(speed>=1&&speed<=25))return toast('Vitesse invalide (1–25 km/h)');
+  if(!(incline>=0&&incline<=40))return toast('Pente invalide (0–40 %)');
+  if(editId){Object.assign(S.find(x=>x.id==editId),{date,km,speed,incline});toast('Séance mise à jour')}
+  else{S.push({id:Date.now(),date,km,speed,incline});toast('Séance enregistrée ✔')}
+  save();resetForm();off=0;refresh();show('dash');
+};
+$('#cancel').onclick=()=>{resetForm();show('hist')};
+$('#del').onclick=()=>{if(confirm('Supprimer cette séance ?')){S=S.filter(x=>x.id!=editId);save();resetForm();refresh();show('hist');toast('Supprimée')}};
+['#f-km','#f-sp','#f-in'].forEach(i=>$(i).addEventListener('input',preview));
+$('#hist').onclick=e=>{const r=e.target.closest('[data-id]');if(r)editSession(r.dataset.id)};
+
+/* ---------- navigation ---------- */
+function show(v){$$('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));$$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));scrollTo(0,0)}
+$$('.tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.v==='add'&&!editId)resetForm();show(b.dataset.v)});
+$$('#gran button').forEach(b=>b.onclick=()=>{gran=b.dataset.g;off=0;$$('#gran button').forEach(x=>x.classList.toggle('on',x===b));renderDash()});
+$('#prev').onclick=()=>{off--;renderDash()};
+$('#next').onclick=()=>{if(off<0){off++;renderDash()}};
+$('#metrics').onclick=e=>{const b=e.target.closest('[data-m]');if(b){metric=b.dataset.m;renderChart()}};
+function refresh(){renderDash();renderHist()}
+
+/* ---------- données ---------- */
+function dl(name,type,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$('#exp-json').onclick=()=>dl(`tapis-sauvegarde-${fmt(new Date())}.json`,'application/json',JSON.stringify(S,null,1));
+$('#exp-csv').onclick=()=>{
+  const rows=['Date;Distance (km);Vitesse (km/h);Pente moyenne (%);Duree (min);Denivele estime (m)'];
+  [...S].sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>rows.push([s.date,s.km,s.speed,s.incline,Math.round(s.km/s.speed*60),Math.round(s.km*1000*s.incline/100)].map(v=>String(v).replace('.',',')).join(';')));
+  dl(`tapis-${fmt(new Date())}.csv`,'text/csv;charset=utf-8','﻿'+rows.join('\n'));
+};
+$('#imp').onclick=()=>$('#imp-file').click();
+$('#imp-file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  f.text().then(t=>{
+    const a=JSON.parse(t);if(!Array.isArray(a))throw 0;
+    const ids=new Set(S.map(s=>s.id));let n=0;
+    a.forEach(s=>{if(s&&s.date&&s.km>0&&s.speed>0&&s.incline>=0&&!ids.has(s.id)){S.push({id:s.id||Date.now()+n,date:s.date,km:+s.km,speed:+s.speed,incline:+s.incline});n++}});
+    save();refresh();toast(`${n} séance(s) importée(s)`);
+  }).catch(()=>toast('Fichier invalide'));e.target.value='';
+};
+$('#wipe').onclick=()=>{if(confirm('Effacer TOUTES les séances ? Action irréversible.')){S=[];save();refresh();toast('Données effacées')}};
+
+resetForm();refresh();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
