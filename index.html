@@ -373,15 +373,21 @@ function refresh(){renderDash();renderHist();renderBackupInfo();updateRepeat()}
 /* ---------- données ---------- */
 function dl(name,type,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 function markBackup(){lsSet('tapis_last_backup',String(Date.now()));$('#backup-banner').hidden=true;renderBackupInfo()}
+function backupName(ext){
+  const d=new Date(),lb=+lsGet('tapis_last_backup')||0;
+  const again=lb&&fmt(new Date(lb))===fmt(d);
+  return `tapis-sauvegarde-${fmt(d).replace(/-/g,'')}${again?'-'+pad(d.getHours())+pad(d.getMinutes()):''}.${ext}`;
+}
 function exportJSON(){
-  dl(`tapis-sauvegarde-${fmt(new Date())}.json`,'application/json',JSON.stringify(S,null,1));
+  dl(backupName('json'),'application/json',JSON.stringify(S,null,1));
   markBackup();
 }
 async function shareBackup(){
   if(!S.length)return toast('Aucune séance à sauvegarder');
-  const file=new File([JSON.stringify(S,null,1)],`tapis-sauvegarde-${fmt(new Date())}.txt`,{type:'text/plain'});
+  const name=backupName('txt');
+  const file=new File([JSON.stringify(S,null,1)],name,{type:'text/plain'});
   if(navigator.canShare&&navigator.canShare({files:[file]})){
-    try{await navigator.share({files:[file],title:'Sauvegarde Suivi Tapis'});markBackup();toast('Sauvegarde partagée ✔')}
+    try{await navigator.share({files:[file],title:name.replace(/\.txt$/,'')});markBackup();toast('Sauvegarde partagée ✔')}
     catch(e){if(e&&e.name!=='AbortError')toast('Partage impossible')}
   }else{exportJSON();toast('Partage indisponible : fichier téléchargé')}
 }
@@ -404,7 +410,7 @@ $('#bk-later').onclick=()=>{$('#backup-banner').hidden=true};
 $('#exp-csv').onclick=()=>{
   const rows=['Date;Distance (km);Allure (min/km);Vitesse (km/h);Pente moyenne (%);Duree (min);Denivele estime (m)'];
   [...S].sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>rows.push([s.date,s.km,fmtPace(3600/s.speed),s.speed.toFixed(2),s.incline,Math.round(hrs(s)*60),Math.round(s.km*1000*s.incline/100)].map(v=>String(v).replace('.',',')).join(';')));
-  dl(`tapis-${fmt(new Date())}.csv`,'text/csv;charset=utf-8','﻿'+rows.join('\n'));
+  dl(`tapis-export-${fmt(new Date()).replace(/-/g,'')}.csv`,'text/csv;charset=utf-8','﻿'+rows.join('\n'));
 };
 $('#imp').onclick=()=>$('#imp-file').click();
 $('#imp-file').onchange=e=>{
