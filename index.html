@@ -54,6 +54,13 @@ input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);back
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:99px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
 #toast.s{opacity:1}
 .hint{color:var(--mu);font-size:12.5px;margin-top:6px}
+.btn:disabled{opacity:.4}
+#backup-banner{border-color:var(--ac)}
+.mini{display:flex;gap:8px;margin-top:10px}
+.mini button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--bd);background:var(--in);color:var(--tx);font:600 14px inherit;font-family:inherit}
+.mini button.p{background:var(--ac);color:#042f3a;border:0}
+#modal{display:none;position:fixed;inset:0;background:#000b;z-index:20;align-items:center;justify-content:center;padding:16px}
+#modal.open{display:flex}
 .pre{background:var(--in);border-radius:12px;padding:10px;font-size:14px;margin-top:12px}
 </style>
 </head>
@@ -62,6 +69,11 @@ input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);back
 <main>
 
 <section id="v-dash" class="view on">
+  <div class="card" id="backup-banner" hidden>
+    <b>💾 Rappel mensuel</b>
+    <div style="margin-top:4px">Pensez à sauvegarder vos séances : elles ne sont stockées que sur ce téléphone.</div>
+    <div class="mini"><button class="p" id="bk-now">Sauvegarder maintenant</button><button id="bk-later">Plus tard</button></div>
+  </div>
   <div class="seg" id="gran">
     <button data-g="day">Jour</button><button data-g="week" class="on">Semaine</button>
     <button data-g="month">Mois</button><button data-g="year">Année</button>
@@ -107,6 +119,7 @@ input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);back
   <h2>Données</h2>
   <div class="card">
     <p class="hint" style="margin-top:0">Les données sont stockées uniquement sur ce téléphone. Pensez à exporter régulièrement une sauvegarde.</p>
+    <p class="hint" id="backup-info" style="margin:0 0 4px"></p>
     <button class="btn sec" id="exp-json">Exporter une sauvegarde (JSON)</button>
     <button class="btn sec" id="exp-csv">Exporter pour Excel (CSV)</button>
     <button class="btn sec" id="imp">Importer une sauvegarde (JSON)</button>
@@ -130,6 +143,16 @@ input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);back
   <button data-v="hist"><i>🗓️</i>Historique</button>
   <button data-v="data"><i>💾</i>Données</button>
 </nav>
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="wipe-title">
+  <div class="card" style="width:100%;max-width:420px">
+    <h2 id="wipe-title" style="margin-top:0;color:var(--ko);text-transform:none;font-size:18px">Effacer toutes les données ?</h2>
+    <p style="margin:0 0 6px">Les <b id="wipe-n"></b> séance(s) seront supprimées définitivement. Une sauvegarde sera téléchargée automatiquement juste avant l'effacement.</p>
+    <label for="wipe-txt">Tapez EFFACER pour confirmer</label>
+    <input id="wipe-txt" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button class="btn del" id="wipe-ok" disabled>Sauvegarder puis effacer</button>
+    <button class="btn sec" id="wipe-cancel">Annuler</button>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script>
@@ -137,7 +160,9 @@ input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);back
 const KEY='tapis_sessions_v1';
 let S=[];
 try{S=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){S=[]}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Stockage indisponible')}};
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Stockage indisponible')}lsSet('tapis_last_change',String(Date.now()))};
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const nf=(n,d=1)=>n.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const pad=n=>String(n).padStart(2,'0');
@@ -319,11 +344,30 @@ $$('#gran button').forEach(b=>b.onclick=()=>{gran=b.dataset.g;off=0;$$('#gran bu
 $('#prev').onclick=()=>{off--;renderDash()};
 $('#next').onclick=()=>{if(off<0){off++;renderDash()}};
 $('#metrics').onclick=e=>{const b=e.target.closest('[data-m]');if(b){metric=b.dataset.m;renderChart()}};
-function refresh(){renderDash();renderHist()}
+function refresh(){renderDash();renderHist();renderBackupInfo()}
 
 /* ---------- données ---------- */
 function dl(name,type,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
-$('#exp-json').onclick=()=>dl(`tapis-sauvegarde-${fmt(new Date())}.json`,'application/json',JSON.stringify(S,null,1));
+function exportJSON(){
+  dl(`tapis-sauvegarde-${fmt(new Date())}.json`,'application/json',JSON.stringify(S,null,1));
+  lsSet('tapis_last_backup',String(Date.now()));
+  $('#backup-banner').hidden=true;renderBackupInfo();
+}
+$('#exp-json').onclick=()=>{if(!S.length)return toast('Aucune séance à sauvegarder');exportJSON();toast('Sauvegarde téléchargée ✔')};
+const needsBackup=()=>{const lb=+lsGet('tapis_last_backup')||0,lc=+lsGet('tapis_last_change')||0;return S.length>0&&(!lb||lc>lb)};
+function renderBackupInfo(){
+  const lb=+lsGet('tapis_last_backup')||0;
+  let t=lb?'Dernière sauvegarde : '+new Date(lb).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})+'.':'Aucune sauvegarde effectuée pour l\'instant.';
+  if(needsBackup())t+=' ⚠️ Des séances ne sont pas encore sauvegardées.';
+  $('#backup-info').textContent=t;
+}
+function checkReminder(){
+  const ym=fmt(new Date()).slice(0,7);
+  if(lsGet('tapis_remind_month')===ym||!needsBackup())return;
+  lsSet('tapis_remind_month',ym);$('#backup-banner').hidden=false;
+}
+$('#bk-now').onclick=()=>{exportJSON();toast('Sauvegarde téléchargée ✔')};
+$('#bk-later').onclick=()=>{$('#backup-banner').hidden=true};
 $('#exp-csv').onclick=()=>{
   const rows=['Date;Distance (km);Allure (min/km);Vitesse (km/h);Pente moyenne (%);Duree (min);Denivele estime (m)'];
   [...S].sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>rows.push([s.date,s.km,fmtPace(3600/s.speed),s.speed.toFixed(2),s.incline,Math.round(s.km/s.speed*60),Math.round(s.km*1000*s.incline/100)].map(v=>String(v).replace('.',',')).join(';')));
@@ -339,9 +383,23 @@ $('#imp-file').onchange=e=>{
     save();refresh();toast(`${n} séance(s) importée(s)`);
   }).catch(()=>toast('Fichier invalide'));e.target.value='';
 };
-$('#wipe').onclick=()=>{if(confirm('Effacer TOUTES les séances ? Action irréversible.')){S=[];save();refresh();toast('Données effacées')}};
+const wipeClose=()=>$('#modal').classList.remove('open');
+$('#wipe').onclick=()=>{
+  if(!S.length)return toast('Aucune donnée à effacer');
+  $('#wipe-n').textContent=S.length;$('#wipe-txt').value='';$('#wipe-ok').disabled=true;
+  $('#modal').classList.add('open');
+};
+$('#wipe-txt').addEventListener('input',e=>{$('#wipe-ok').disabled=e.target.value.trim().toUpperCase()!=='EFFACER'});
+$('#wipe-cancel').onclick=wipeClose;
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')wipeClose()});
+$('#wipe-ok').onclick=()=>{
+  if($('#wipe-txt').value.trim().toUpperCase()!=='EFFACER')return;
+  exportJSON();
+  setTimeout(()=>{S=[];save();refresh();wipeClose();toast('Données effacées (sauvegarde téléchargée)')},400);
+};
 
-resetForm();refresh();
+resetForm();refresh();checkReminder();
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
