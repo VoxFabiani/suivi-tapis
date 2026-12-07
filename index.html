@@ -63,6 +63,7 @@ input:disabled{opacity:.55}
 .ph-g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .ph-g label{margin:6px 0 3px;font-size:12px}
 .ph-g input{padding:10px;font-size:16px;background:var(--card)}
+.lnk{border:0;background:none;color:var(--mu);font:500 12.5px inherit;font-family:inherit;padding:4px 0;text-decoration:underline;white-space:nowrap}
 #backup-banner{border-color:var(--ac)}
 .mini{display:flex;gap:8px;margin-top:10px}
 .mini button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--bd);background:var(--in);color:var(--tx);font:600 14px inherit;font-family:inherit}
@@ -105,24 +106,15 @@ input:disabled{opacity:.55}
 
 <section id="v-add" class="view">
   <div class="card">
-    <h2 id="form-title" style="margin-top:0">Nouvelle séance</h2>
-    <button class="btn sec" id="repeat" type="button" style="margin:0 0 4px" hidden>↺ Reprendre la dernière séance</button>
-    <label for="f-date">Date</label><input id="f-date" type="date">
-    <label for="f-km">Distance parcourue (km)</label><input id="f-km" type="number" inputmode="decimal" step="0.01" min="0" placeholder="ex. 5,20">
-    <label>Allure de marche rapide (min/km)</label>
-    <div style="display:flex;gap:8px;align-items:center"><input id="f-pm" type="number" inputmode="numeric" step="1" min="0" placeholder="min" aria-label="Minutes par km"><b>:</b><input id="f-ps" type="number" inputmode="numeric" step="1" min="0" max="59" placeholder="sec" aria-label="Secondes par km"><span style="color:var(--mu)">/km</span></div>
-    <label for="f-in">Dénivelé moyen (% de pente)</label><input id="f-in" type="number" inputmode="decimal" step="0.5" min="0" max="40" placeholder="ex. 8">
-    <label>Durée affichée par le tapis (facultatif, seulement pour corriger)</label>
-    <div style="display:flex;gap:8px;align-items:center"><input id="f-dm" type="number" inputmode="numeric" step="1" min="0" placeholder="min" aria-label="Durée en minutes"><b>:</b><input id="f-ds" type="number" inputmode="numeric" step="1" min="0" max="59" placeholder="sec" aria-label="Durée en secondes"></div>
-    <div class="hint">Laissez vide : la durée est calculée à partir de la distance et de l'allure.</div>
-    <button class="btn sec" id="ph-toggle" type="button" style="margin-top:14px">➕ Séance fractionnée (plusieurs phases)</button>
-    <div id="ph-wrap" hidden>
-      <div class="hint" style="margin-top:14px"><b>Séance fractionnée</b> : saisissez chaque phase (durée, vitesse, pente). La distance, l'allure, la pente et la durée ci-dessus sont alors calculées automatiquement (moyennes pondérées).</div>
-      <div id="ph-list"></div>
-      <button class="btn sec" id="ph-add" type="button">➕ Ajouter une phase</button>
-      <button class="btn sec" id="ph-off" type="button">Revenir à la saisie simple</button>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+      <h2 id="form-title" style="margin:0">Nouvelle séance</h2>
+      <button type="button" id="repeat" class="lnk" hidden>↺ Reprendre la dernière</button>
     </div>
-    <div class="pre" id="pre">Durée estimée et dénivelé apparaîtront ici.</div>
+    <label for="f-date">Date</label><input id="f-date" type="date">
+    <div class="hint" style="margin-top:14px"><b>Phases de la séance</b> : une seule phase pour une séance continue ; ajoutez des phases quand la vitesse ou la pente change. Les totaux sont calculés automatiquement (moyennes pondérées).</div>
+    <div id="ph-list"></div>
+    <button class="btn sec" id="ph-add" type="button">➕ Ajouter une phase</button>
+    <div class="pre" id="pre"></div>
     <button class="btn" id="save">Enregistrer la séance</button>
     <button class="btn sec" id="cancel" hidden>Annuler la modification</button>
     <button class="btn del" id="del" hidden>Supprimer cette séance</button>
@@ -148,12 +140,11 @@ input:disabled{opacity:.55}
   </div>
   <div class="card hint">
     <b>Méthode de calcul</b><br>
-    • L'allure saisie (min/km) est convertie en vitesse : km/h = 60 ÷ allure en minutes.<br>
-    • Durée = distance ÷ vitesse, sauf si vous avez saisi la durée affichée par le tapis : elle la remplace alors.<br>
+    • Une séance se compose d'une ou plusieurs phases (durée, vitesse en km/h, pente en %).<br>
+    • Distance = somme (vitesse × durée) de chaque phase ; durée = somme des durées.<br>
     • Allure moyenne = durée totale ÷ distance totale.<br>
-    • Pente moyenne pondérée par la distance.<br>
-    • Dénivelé positif estimé = distance × pente %.<br>
-    • Séance fractionnée : distance = somme (vitesse × durée) de chaque phase ; allure et pente moyennes pondérées par la distance parcourue dans chaque phase.
+    • Pente moyenne pondérée par la distance parcourue dans chaque phase.<br>
+    • Dénivelé positif estimé = distance × pente %.
   </div>
 </section>
 </main>
@@ -323,19 +314,11 @@ function renderHist(){
   const h=$('#hist');
   if(!S.length){h.innerHTML='<div class="empty">Aucune séance.</div>';return}
   h.innerHTML=[...S].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(s=>
-    `<div class="row" data-id="${s.id}" style="cursor:pointer"><div><b>${parse(s.date).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</b><br><span>${s.phases?'▦ '+s.phases.length+' phases · ':''}${fmtPace(3600/s.speed)} /km · ${nf(s.incline,1)} % · ${dur(hrs(s))}</span></div><div class="r"><b>${nf(s.km,2)} km</b><br><span>${nf(s.km*1000*s.incline/100,0)} m D+</span></div></div>`).join('');
+    `<div class="row" data-id="${s.id}" style="cursor:pointer"><div><b>${parse(s.date).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</b><br><span>${s.phases&&s.phases.length>1?'▦ '+s.phases.length+' phases · ':''}${fmtPace(3600/s.speed)} /km · ${nf(s.incline,1)} % · ${dur(hrs(s))}</span></div><div class="r"><b>${nf(s.km,2)} km</b><br><span>${nf(s.km*1000*s.incline/100,0)} m D+</span></div></div>`).join('');
 }
 
-/* ---------- formulaire ---------- */
+/* ---------- formulaire (une séance = une ou plusieurs phases) ---------- */
 let editId=null;
-const num=id=>parseFloat(String($(id).value).replace(',','.'));
-const paceSec=()=>{const m=parseFloat($('#f-pm').value),s=parseFloat($('#f-ps').value||0);return m>=0?m*60+(isNaN(s)?0:s):NaN};
-const durMin=()=>{const m=$('#f-dm').value,s=$('#f-ds').value;if(m===''&&s==='')return null;return (parseFloat(m)||0)+(parseFloat(s)||0)/60};
-const speedFromForm=()=>{const t=paceSec();return t>0?3600/t:NaN};
-
-/* ---------- séance fractionnée (phases) ---------- */
-let phasesOn=false;
-const FIELDS=['#f-km','#f-pm','#f-ps','#f-in','#f-dm','#f-ds'];
 const pf=v=>parseFloat(String(v).replace(',','.'));
 function phaseStats(ph){let h=0,d=0,gd=0;ph.forEach(p=>{const hh=p.min/60,dd=p.speed*hh;h+=hh;d+=dd;gd+=p.incline*dd});return{km:d,h,speed:d/h,incline:d>0?gd/d:0}}
 function readPhases(){
@@ -362,107 +345,61 @@ function addPhaseRow(p){
   r.innerHTML=`<div class="ph-h"><b class="ph-n"></b><span class="ph-pace"></span><button type="button" class="ph-del" aria-label="Supprimer cette phase">✕</button></div><div class="ph-g"><div><label>Durée (min)</label><input class="ph-min" type="number" inputmode="decimal" step="0.5" min="0" placeholder="10"></div><div><label>Vitesse (km/h)</label><input class="ph-sp" type="number" inputmode="decimal" step="0.1" min="0" placeholder="5"></div><div><label>Pente (%)</label><input class="ph-in" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0"></div></div>`;
   r.querySelector('.ph-min').value=p.min??'';r.querySelector('.ph-sp').value=p.speed??'';r.querySelector('.ph-in').value=p.incline??'';
   r.addEventListener('input',recalcPhases);
-  r.querySelector('.ph-del').onclick=()=>{r.remove();recalcPhases()};
+  r.querySelector('.ph-del').onclick=()=>{r.remove();if(!$$('#ph-list .ph-row').length)addPhaseRow({});recalcPhases()};
   $('#ph-list').appendChild(r);
 }
 function recalcPhases(){
-  $$('#ph-list .ph-row').forEach((r,i)=>{
+  const rows=$$('#ph-list .ph-row');
+  rows.forEach((r,i)=>{
     r.querySelector('.ph-n').textContent='Phase '+(i+1);
+    r.querySelector('.ph-del').hidden=rows.length<2;
     const v=pf(r.querySelector('.ph-sp').value);
     r.querySelector('.ph-pace').textContent=v>0?'= '+fmtPace(3600/v)+' /km':'';
   });
-  const ph=validPhases();
-  if(ph.length){
-    const t=phaseStats(ph),ts=Math.round(t.h*3600),ps=Math.round(3600/t.speed);
-    $('#f-km').value=t.km.toFixed(2);$('#f-pm').value=Math.floor(ps/60);$('#f-ps').value=ps%60;
-    $('#f-in').value=t.incline.toFixed(1);$('#f-dm').value=Math.floor(ts/60);$('#f-ds').value=ts%60;
-  }else FIELDS.forEach(i=>$(i).value='');
   preview();
 }
-function setPhases(on,list){
-  phasesOn=on;$('#ph-wrap').hidden=!on;$('#ph-toggle').hidden=on;
-  FIELDS.forEach(i=>$(i).disabled=on);
-  $('#ph-list').innerHTML='';
-  if(on){(list&&list.length?list:[{}]).forEach(addPhaseRow);recalcPhases()}else preview();
-}
-$('#ph-toggle').onclick=()=>{
-  const sp=speedFromForm(),km=num('#f-km'),inc=num('#f-in'),dm=durMin();
-  const first=(km>0&&sp>0)?{min:+(dm!==null?dm:km/sp*60).toFixed(1),speed:+sp.toFixed(2),incline:inc>=0?inc:0}:null;
-  setPhases(true,first?[first]:[{}]);
-};
-$('#ph-add').onclick=()=>{
-  addPhaseRow({});recalcPhases();
-  const m=$$('#ph-list .ph-min');m[m.length-1].focus();
-};
-$('#ph-off').onclick=()=>{if(confirm('Revenir à la saisie simple ? Les phases saisies seront supprimées (les totaux restent dans les champs).'))setPhases(false)};
-
+function setPhases(list){$('#ph-list').innerHTML='';(list&&list.length?list:[{}]).forEach(addPhaseRow);recalcPhases()}
 function preview(){
-  if(phasesOn){
-    const ph=validPhases();
-    if(!ph.length){$('#pre').textContent='Renseignez au moins une phase (durée, vitesse, pente).';return}
-    const t=phaseStats(ph);
-    $('#pre').innerHTML=`⏱️ <b>${dur(t.h)}</b> · 📏 <b>${nf(t.km,2)} km</b> · allure moy. <b>${fmtPace(3600/t.speed)}</b> /km · pente moy. <b>${nf(t.incline,1)} %</b> · ⛰️ <b>${nf(t.km*1000*t.incline/100,0)} m</b>`+profileSVG(ph)+'<div class="hint">Hauteur = vitesse · couleur plus foncée = pente plus forte</div>';
-    return;
-  }
-  const km=num('#f-km'),sp=speedFromForm(),inc=num('#f-in'),dm=durMin();
-  $('#pre').innerHTML=(km>0&&sp>0)
-    ?`⏱️ Durée ${dm?'saisie':'calculée'} : <b>${dur(dm?dm/60:km/sp)}</b>${dm?` (calculée : ${dur(km/sp)})`:''}`+(inc>=0?` · ⛰️ Dénivelé estimé : <b>${nf(km*1000*inc/100,0)} m</b>`:'')
-    :'Durée estimée et dénivelé apparaîtront ici.';
+  const ph=validPhases();
+  if(!ph.length){$('#pre').textContent='Renseignez la durée et la vitesse pour voir la distance et le dénivelé.';return}
+  const t=phaseStats(ph);
+  $('#pre').innerHTML=`⏱️ <b>${dur(t.h)}</b> · 📏 <b>${nf(t.km,2)} km</b> · allure moy. <b>${fmtPace(3600/t.speed)}</b> /km · pente moy. <b>${nf(t.incline,1)} %</b> · ⛰️ <b>${nf(t.km*1000*t.incline/100,0)} m</b>`+(ph.length>1?profileSVG(ph)+'<div class="hint">Hauteur = vitesse · couleur plus foncée = pente plus forte</div>':'');
 }
-function resetForm(){editId=null;$('#f-date').value=fmt(new Date());['#f-km','#f-pm','#f-ps','#f-in','#f-dm','#f-ds'].forEach(i=>$(i).value='');
-  $('#form-title').textContent='Nouvelle séance';$('#cancel').hidden=$('#del').hidden=true;$('#save').textContent='Enregistrer la séance';setPhases(false);updateRepeat()}
+const sessionPhases=s=>s.phases&&s.phases.length?s.phases.map(p=>({...p})):[{min:+(hrs(s)*60).toFixed(1),speed:+(s.km/hrs(s)).toFixed(2),incline:s.incline}];
+const lastSession=()=>[...S].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)[0];
 function updateRepeat(){$('#repeat').hidden=!(S.length&&!editId)}
+function resetForm(){
+  editId=null;$('#f-date').value=fmt(new Date());setPhases([]);
+  $('#form-title').textContent='Nouvelle séance';$('#cancel').hidden=$('#del').hidden=true;$('#save').textContent='Enregistrer la séance';updateRepeat();
+}
 function editSession(id){
   const s=S.find(x=>x.id==id);if(!s)return;editId=s.id;
-  $('#f-date').value=s.date;$('#f-km').value=s.km;{const t=Math.round(3600/s.speed);$('#f-pm').value=Math.floor(t/60);$('#f-ps').value=t%60}
-  if(s.dur>0){$('#f-dm').value=Math.floor(s.dur);$('#f-ds').value=Math.round((s.dur%1)*60)}else{$('#f-dm').value='';$('#f-ds').value=''}
-  $('#repeat').hidden=true;$('#f-in').value=s.incline;
-  $('#form-title').textContent='Modifier la séance';$('#cancel').hidden=$('#del').hidden=false;$('#save').textContent='Mettre à jour';
-  setPhases(!!(s.phases&&s.phases.length),s.phases);show('add');
+  $('#f-date').value=s.date;setPhases(sessionPhases(s));
+  $('#form-title').textContent='Modifier la séance';$('#cancel').hidden=$('#del').hidden=false;$('#save').textContent='Mettre à jour';updateRepeat();
+  show('add');
 }
 $('#save').onclick=()=>{
   const date=$('#f-date').value;
   if(!date)return toast('Date manquante');
-  let rec;
-  if(phasesOn){
-    const rows=readPhases();
-    if(!rows.length)return toast('Ajoutez au moins une phase');
-    for(let i=0;i<rows.length;i++){
-      const p=rows[i],n='Phase '+(i+1)+' : ';
-      if(!(p.min>0&&p.min<=600))return toast(n+'durée invalide');
-      if(!(p.speed>=1&&p.speed<=20))return toast(n+'vitesse invalide (1–20 km/h)');
-      if(!(p.incline>=0&&p.incline<=40))return toast(n+'pente invalide (0–40 %)');
-    }
-    const t=phaseStats(rows);
-    rec={date,km:t.km,speed:t.speed,incline:t.incline,dur:t.h*60,phases:rows};
-  }else{
-  const km=num('#f-km'),speed=speedFromForm(),incline=num('#f-in');
-  if(!(km>0&&km<=100))return toast('Distance invalide');
-  if(parseFloat($('#f-ps').value||0)>59)return toast('Secondes : 0 à 59');
-  if(!(paceSec()>=120&&paceSec()<=1800))return toast('Allure invalide (2:00 à 30:00 min/km)');
-  if(!(incline>=0&&incline<=40))return toast('Pente invalide (0–40 %)');
-  const dm=durMin();
-  if(dm!==null){
-    if(parseFloat($('#f-ds').value||0)>59)return toast('Durée : secondes de 0 à 59');
-    if(!(dm>=1&&dm<=600))return toast('Durée invalide');
-    const calc=km/speed*60;
-    if(Math.abs(dm-calc)/calc>0.25&&!confirm(`La durée saisie (${dur(dm/60)}) diffère de plus de 25 % de la durée calculée (${dur(calc/60)}). Enregistrer quand même ?`))return;
+  const rows=readPhases();
+  if(!rows.length)return toast('Renseignez au moins une phase (durée et vitesse)');
+  for(let i=0;i<rows.length;i++){
+    const p=rows[i],n=rows.length>1?'Phase '+(i+1)+' : ':'';
+    if(!(p.min>0&&p.min<=600))return toast(n+'durée invalide');
+    if(!(p.speed>=1&&p.speed<=20))return toast(n+'vitesse invalide (1–20 km/h)');
+    if(!(p.incline>=0&&p.incline<=40))return toast(n+'pente invalide (0–40 %)');
   }
-  rec={date,km,speed,incline};if(dm!==null)rec.dur=dm;
-  }
+  const t=phaseStats(rows);
+  const rec={date,km:t.km,speed:t.speed,incline:t.incline,dur:t.h*60};
+  if(rows.length>1)rec.phases=rows;
   if(editId){const s0=S.find(x=>x.id==editId);delete s0.dur;delete s0.phases;Object.assign(s0,rec);toast('Séance mise à jour')}
   else{S.push({id:Date.now(),...rec});toast('Séance enregistrée ✔')}
   save();resetForm();off=0;refresh();show('dash');
 };
-$('#repeat').onclick=()=>{
-  const l=[...S].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)[0];if(!l)return;
-  const t=Math.round(3600/l.speed);
-  $('#f-km').value=l.km;$('#f-pm').value=Math.floor(t/60);$('#f-ps').value=t%60;$('#f-in').value=l.incline;
-  $('#f-dm').value='';$('#f-ds').value='';setPhases(!!(l.phases&&l.phases.length),l.phases);toast('Valeurs de la dernière séance reprises');
-};
+$('#ph-add').onclick=()=>{addPhaseRow({});recalcPhases();const m=$$('#ph-list .ph-min');m[m.length-1].focus()};
+$('#repeat').onclick=()=>{const l=lastSession();if(!l)return;setPhases(sessionPhases(l));toast('Valeurs de la dernière séance reprises')};
 $('#cancel').onclick=()=>{resetForm();show('hist')};
 $('#del').onclick=()=>{if(confirm('Supprimer cette séance ?')){S=S.filter(x=>x.id!=editId);save();resetForm();refresh();show('hist');toast('Supprimée')}};
-['#f-km','#f-pm','#f-ps','#f-in','#f-dm','#f-ds'].forEach(i=>$(i).addEventListener('input',preview));
 $('#hist').onclick=e=>{const r=e.target.closest('[data-id]');if(r)editSession(r.dataset.id)};
 
 /* ---------- navigation ---------- */
