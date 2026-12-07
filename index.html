@@ -391,8 +391,7 @@ $('#ph-toggle').onclick=()=>{
   setPhases(true,first?[first]:[{}]);
 };
 $('#ph-add').onclick=()=>{
-  const rows=readPhases(),last=rows[rows.length-1];
-  addPhaseRow(last&&last.speed>0?{speed:last.speed,incline:last.incline}:{});recalcPhases();
+  addPhaseRow({});recalcPhases();
   const m=$$('#ph-list .ph-min');m[m.length-1].focus();
 };
 $('#ph-off').onclick=()=>{if(confirm('Revenir à la saisie simple ? Les phases saisies seront supprimées (les totaux restent dans les champs).'))setPhases(false)};
