@@ -64,6 +64,10 @@ input:disabled{opacity:.55}
 .ph-g label{margin:6px 0 3px;font-size:12px}
 .ph-g input{padding:10px;font-size:16px;background:var(--card)}
 .lnk{border:0;background:none;color:var(--mu);font:500 12.5px inherit;font-family:inherit;padding:4px 0;text-decoration:underline;white-space:nowrap}
+#ph-list.pace .ph-g{grid-template-columns:1fr 1.7fr 1fr}
+#ph-list.pace .sp-kmh,#ph-list:not(.pace) .sp-pace{display:none}
+.ph-g .pace2{display:flex;gap:3px;align-items:center}
+.ph-g .pace2 input{padding:10px 4px;text-align:center;min-width:0}
 #backup-banner{border-color:var(--ac)}
 .mini{display:flex;gap:8px;margin-top:10px}
 .mini button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--bd);background:var(--in);color:var(--tx);font:600 14px inherit;font-family:inherit}
@@ -112,6 +116,7 @@ input:disabled{opacity:.55}
     </div>
     <label for="f-date">Date</label><input id="f-date" type="date">
     <div class="hint" style="margin-top:14px"><b>Phases de la séance</b> : une seule phase pour une séance continue ; ajoutez des phases quand la vitesse ou la pente change. Les totaux sont calculés automatiquement (moyennes pondérées).</div>
+    <div style="text-align:right;margin-top:6px"><button type="button" id="unit-toggle" class="lnk"></button></div>
     <div id="ph-list"></div>
     <button class="btn sec" id="ph-add" type="button">➕ Ajouter une phase</button>
     <div class="pre" id="pre"></div>
@@ -340,11 +345,29 @@ function profileSVG(ph){
   });
   return s+'</svg>';
 }
+let uPace=lsGet('tapis_unit')==='pace';
+function syncSpeed(r,t){
+  const sp=r.querySelector('.ph-sp'),pm=r.querySelector('.ph-pm'),ps=r.querySelector('.ph-ps');
+  if(t===sp){
+    const v=pf(sp.value);
+    if(v>0){const s=Math.round(3600/v);pm.value=Math.floor(s/60);ps.value=s%60}else{pm.value='';ps.value=''}
+  }else if(t===pm||t===ps){
+    const s=(parseFloat(pm.value)||0)*60+(parseFloat(ps.value)||0);
+    sp.value=s>0?+(3600/s).toFixed(3):'';
+  }
+}
+function applyUnit(){
+  $('#ph-list').classList.toggle('pace',uPace);
+  $('#unit-toggle').textContent=uPace?'⇄ Saisir en vitesse (km/h)':'⇄ Saisir en allure (min/km)';
+  recalcPhases();
+}
+$('#unit-toggle').onclick=()=>{uPace=!uPace;lsSet('tapis_unit',uPace?'pace':'kmh');applyUnit()};
 function addPhaseRow(p){
   p=p||{};const r=document.createElement('div');r.className='ph-row';
-  r.innerHTML=`<div class="ph-h"><b class="ph-n"></b><span class="ph-pace"></span><button type="button" class="ph-del" aria-label="Supprimer cette phase">✕</button></div><div class="ph-g"><div><label>Durée (min)</label><input class="ph-min" type="number" inputmode="decimal" step="0.5" min="0" placeholder="10"></div><div><label>Vitesse (km/h)</label><input class="ph-sp" type="number" inputmode="decimal" step="0.1" min="0" placeholder="5"></div><div><label>Pente (%)</label><input class="ph-in" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0"></div></div>`;
+  r.innerHTML=`<div class="ph-h"><b class="ph-n"></b><span class="ph-pace"></span><button type="button" class="ph-del" aria-label="Supprimer cette phase">✕</button></div><div class="ph-g"><div><label>Durée (min)</label><input class="ph-min" type="number" inputmode="decimal" step="0.5" min="0" placeholder="10"></div><div class="sp-kmh"><label>Vitesse (km/h)</label><input class="ph-sp" type="number" inputmode="decimal" step="0.1" min="0" placeholder="5"></div><div class="sp-pace"><label>Allure (min/km)</label><div class="pace2"><input class="ph-pm" type="number" inputmode="numeric" step="1" min="0" placeholder="min" aria-label="Minutes par km"><b>:</b><input class="ph-ps" type="number" inputmode="numeric" step="1" min="0" max="59" placeholder="sec" aria-label="Secondes par km"></div></div><div><label>Pente (%)</label><input class="ph-in" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0"></div></div>`;
   r.querySelector('.ph-min').value=p.min??'';r.querySelector('.ph-sp').value=p.speed??'';r.querySelector('.ph-in').value=p.incline??'';
-  r.addEventListener('input',recalcPhases);
+  syncSpeed(r,r.querySelector('.ph-sp'));
+  r.addEventListener('input',e=>{syncSpeed(r,e.target);recalcPhases()});
   r.querySelector('.ph-del').onclick=()=>{r.remove();if(!$$('#ph-list .ph-row').length)addPhaseRow({});recalcPhases()};
   $('#ph-list').appendChild(r);
 }
@@ -354,7 +377,7 @@ function recalcPhases(){
     r.querySelector('.ph-n').textContent='Phase '+(i+1);
     r.querySelector('.ph-del').hidden=rows.length<2;
     const v=pf(r.querySelector('.ph-sp').value);
-    r.querySelector('.ph-pace').textContent=v>0?'= '+fmtPace(3600/v)+' /km':'';
+    r.querySelector('.ph-pace').textContent=v>0?(uPace?'= '+nf(v,1)+' km/h':'= '+fmtPace(3600/v)+' /km'):'';
   });
   preview();
 }
@@ -383,6 +406,7 @@ $('#save').onclick=()=>{
   if(!date)return toast('Date manquante');
   const rows=readPhases();
   if(!rows.length)return toast('Renseignez au moins une phase (durée et vitesse)');
+  if($$('#ph-list .ph-ps').some(i=>parseFloat(i.value||0)>59))return toast('Allure : secondes de 0 à 59');
   for(let i=0;i<rows.length;i++){
     const p=rows[i],n=rows.length>1?'Phase '+(i+1)+' : ':'';
     if(!(p.min>0&&p.min<=600))return toast(n+'durée invalide');
@@ -396,6 +420,7 @@ $('#save').onclick=()=>{
   else{S.push({id:Date.now(),...rec});toast('Séance enregistrée ✔')}
   save();resetForm();off=0;refresh();show('dash');
 };
+applyUnit();
 $('#ph-add').onclick=()=>{addPhaseRow({});recalcPhases();const m=$$('#ph-list .ph-min');m[m.length-1].focus()};
 $('#repeat').onclick=()=>{const l=lastSession();if(!l)return;setPhases(sessionPhases(l));toast('Valeurs de la dernière séance reprises')};
 $('#cancel').onclick=()=>{resetForm();show('hist')};
