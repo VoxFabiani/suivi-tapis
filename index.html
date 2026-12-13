@@ -67,8 +67,8 @@ input:disabled{opacity:.55}
 .chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13.5px}.chk input{width:auto;margin:0}
 .ph-row.rec{border-style:dashed}
 .lnk{border:0;background:none;color:var(--mu);font:500 12.5px inherit;font-family:inherit;padding:4px 0;text-decoration:underline;white-space:nowrap}
-#ph-list.pace .ph-g{grid-template-columns:1fr 1.7fr 1fr}
-#ph-list.pace .sp-kmh,#ph-list:not(.pace) .sp-pace{display:none}
+#ph-list.pace .ph-g,#rec-box.pace .ph-g{grid-template-columns:1fr 1.7fr 1fr}
+#ph-list.pace .sp-kmh,#ph-list:not(.pace) .sp-pace,#rec-box.pace .sp-kmh,#rec-box:not(.pace) .sp-pace{display:none}
 .ph-g .pace2{display:flex;gap:3px;align-items:center}
 .ph-g .pace2 input{padding:10px 4px;text-align:center;min-width:0}
 #backup-banner{border-color:var(--ac)}
@@ -123,6 +123,7 @@ input:disabled{opacity:.55}
     <div id="ph-list"></div>
     <button class="btn sec" id="ph-add" type="button">➕ Ajouter une phase</button>
     <label class="chk"><input type="checkbox" id="rec-on"> Inclure la récupération du tapis (2 min · 4 km/h · 4 %)</label>
+    <div id="rec-box"></div>
     <div class="pre" id="pre"></div>
     <button class="btn" id="save">Enregistrer la séance</button>
     <button class="btn sec" id="cancel" hidden>Annuler la modification</button>
@@ -333,7 +334,7 @@ let editId=null;
 const pf=v=>parseFloat(String(v).replace(',','.'));
 function phaseStats(ph){let h=0,d=0,gd=0;ph.forEach(p=>{const hh=p.min/60,dd=p.speed*hh;h+=hh;d+=dd;gd+=p.incline*dd});return{km:d,h,speed:d/h,incline:d>0?gd/d:0}}
 function readPhases(){
-  return $$('#ph-list .ph-row').map(r=>{
+  return $$('#ph-list .ph-row,#rec-box .ph-row').map(r=>{
     const a=r.querySelector('.ph-min').value,b=r.querySelector('.ph-sp').value,c=r.querySelector('.ph-in').value;
     return{blank:a===''&&b==='',min:pf(a),speed:pf(b),incline:c===''?0:pf(c),...(r.classList.contains('rec')?{rec:true}:{})};
   }).filter(p=>!p.blank).map(({blank,...p})=>p);
@@ -363,7 +364,7 @@ function syncSpeed(r,t){
   }
 }
 function applyUnit(){
-  $('#ph-list').classList.toggle('pace',uPace);
+  $('#ph-list').classList.toggle('pace',uPace);$('#rec-box').classList.toggle('pace',uPace);
   $('#unit-toggle').textContent=uPace?'⇄ Saisir en vitesse (km/h)':'⇄ Saisir en allure (min/km)';
   recalcPhases();
 }
@@ -374,11 +375,11 @@ function addPhaseRow(p){
   r.querySelector('.ph-min').value=p.min??'';r.querySelector('.ph-sp').value=p.speed??'';r.querySelector('.ph-in').value=p.incline??'';
   syncSpeed(r,r.querySelector('.ph-sp'));
   r.addEventListener('input',e=>{syncSpeed(r,e.target);recalcPhases()});
-  r.querySelector('.ph-del').onclick=()=>{r.remove();if(!$$('#ph-list .ph-row:not(.rec)').length)addPhaseRow({});recalcPhases()};
-  const rc=$('#ph-list .rec');if(rc&&!p.rec)rc.before(r);else $('#ph-list').appendChild(r);
+  r.querySelector('.ph-del').onclick=()=>{r.remove();if(!$$('#ph-list .ph-row').length)addPhaseRow({});recalcPhases()};
+  $(p.rec?'#rec-box':'#ph-list').appendChild(r);
 }
 function recalcPhases(){
-  const rows=$$('#ph-list .ph-row');
+  const rows=$$('#ph-list .ph-row,#rec-box .ph-row');
   const main=rows.filter(r=>!r.classList.contains('rec'));
   rows.forEach(r=>{
     const rc=r.classList.contains('rec');
@@ -392,14 +393,14 @@ function recalcPhases(){
 const REC={min:2,speed:4,incline:4,rec:true};
 let recPref=lsGet('tapis_rec')!=='0';
 function setPhases(list,withRec){
-  list=list&&list.length?list:[{}];$('#ph-list').innerHTML='';
+  list=list&&list.length?list:[{}];$('#ph-list').innerHTML='';$('#rec-box').innerHTML='';
   list.filter(p=>!p.rec).forEach(addPhaseRow);
   const old=list.find(p=>p.rec);
   if(old)addPhaseRow(old);else if(withRec)addPhaseRow({...REC});
-  $('#rec-on').checked=!!$('#ph-list .rec');recalcPhases();
+  $('#rec-on').checked=!!$('#rec-box .ph-row');recalcPhases();
 }
 $('#rec-on').onchange=e=>{
-  const rc=$('#ph-list .rec');
+  const rc=$('#rec-box .ph-row');
   if(e.target.checked){if(!rc)addPhaseRow({...REC})}else if(rc)rc.remove();
   if(!editId){recPref=e.target.checked;lsSet('tapis_rec',recPref?'1':'0')}
   recalcPhases();
@@ -428,7 +429,7 @@ $('#save').onclick=()=>{
   if(!date)return toast('Date manquante');
   const rows=readPhases();
   if(!rows.some(p=>!p.rec))return toast('Renseignez au moins une phase (durée et vitesse)');
-  if($$('#ph-list .ph-ps').some(i=>parseFloat(i.value||0)>59))return toast('Allure : secondes de 0 à 59');
+  if($$('#ph-list .ph-ps,#rec-box .ph-ps').some(i=>parseFloat(i.value||0)>59))return toast('Allure : secondes de 0 à 59');
   for(let i=0;i<rows.length;i++){
     const p=rows[i],n=p.rec?'Récupération : ':rows.length>1?'Phase '+(i+1)+' : ':'';
     if(!(p.min>0&&p.min<=600))return toast(n+'durée invalide');
