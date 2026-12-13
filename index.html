@@ -100,6 +100,22 @@ input:disabled{opacity:.55}
     <button id="next" aria-label="Suivant">›</button>
   </div>
   <div class="grid" id="kpis"></div>
+  <div style="margin-top:8px"><button type="button" class="lnk" id="eff-lnk" aria-expanded="false" aria-controls="eff-info">ℹ️ Comment est calculé l'indice d'effort ?</button></div>
+  <div class="card" id="eff-info" hidden style="font-size:13.5px;line-height:1.5">
+    <b>L'indice d'effort, en points</b><br>
+    Il mesure la quantité d'effort d'une séance en combinant sa <b>durée</b>, sa <b>vitesse</b> et sa <b>pente</b> (donc aussi la distance et le dénivelé).
+    <ol style="margin:8px 0 8px 18px;padding:0">
+      <li>Pour chaque phase, on estime l'<b>intensité</b> en « METs » (1 MET = l'effort au repos), avec l'équation de marche de l'ACSM :<br>
+        <i>intensité = (0,1 × V + 1,8 × V × pente + 3,5) ÷ 3,5</i><br>
+        V = vitesse en m/min (6 km/h = 100 m/min) ; pente en fraction (5 % = 0,05).</li>
+      <li><b>Points de la phase</b> = intensité × durée en minutes.</li>
+      <li><b>Points de la séance</b> = somme des phases (récupération du tapis comprise). Les points d'une semaine, d'un mois ou d'une année s'additionnent.</li>
+    </ol>
+    <b>Repères</b> (30 min, sauf mention) :
+    <div id="eff-ex" style="margin:4px 0 8px"></div>
+    <b>Comment le lire</b> : plus de durée, de vitesse ou de pente = plus de points. La pente pèse lourd : à 6 km/h, 5 % de pente font passer l'effort de 116 à 193 points. Une flèche ▲ indique un effort supérieur à la période précédente.<br>
+    <b>Limites</b> : c'est un indice de <b>charge</b>, pas de condition physique. La formule est fiable de 3 à 6 km/h environ ; au-delà, l'effort réel est un peu sous-estimé. Le poids n'intervient pas. Ce qui compte est la tendance, pas la valeur isolée.
+  </div>
 
   <h2>Progression</h2>
   <div class="card">
@@ -155,6 +171,7 @@ input:disabled{opacity:.55}
     • Allure moyenne = durée totale ÷ distance totale.<br>
     • Pente moyenne pondérée par la distance parcourue dans chaque phase.<br>
     • Dénivelé positif estimé = distance × pente %.<br>
+    • Indice d'effort (points) : somme, par phase, de l'intensité (METs, équation de marche ACSM) × durée en minutes ; détail via le lien « Comment est calculé l'indice d'effort ? » dans le Bilan.<br>
     • La récupération du tapis (2 min · 4 km/h · 4 %) compte dans la distance, la durée et les moyennes, mais pas dans la vitesse min/max ni la pente max.
   </div>
 </section>
@@ -194,6 +211,9 @@ const parse=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const hrs=s=>s.dur>0?s.dur/60:s.km/s.speed;
 const segs=s=>s.phases&&s.phases.length?s.phases:[{min:hrs(s)*60,speed:s.speed,incline:s.incline}];
+/* indice d'effort : équation de marche ACSM -> METs x minutes (points) */
+const effPh=p=>{const m=p.speed*1000/60;return(0.1*m+1.8*m*p.incline/100+3.5)/3.5*p.min};
+const effort=s=>s.phases&&s.phases.length?s.phases.reduce((a,p)=>a+effPh(p),0):effPh({min:hrs(s)*60,speed:s.km/hrs(s),incline:s.incline});
 const segsM=s=>{const a=segs(s).filter(p=>!p.rec);return a.length?a:segs(s)};
 const sMax=s=>Math.max(...segsM(s).map(p=>p.speed)), iMax=s=>Math.max(...segsM(s).map(p=>p.incline));
 function fmtPace(sec){const s=Math.round(sec);return `${Math.floor(s/60)}:${pad(s%60)}`}
@@ -208,7 +228,7 @@ function agg(l){
   return{n:l.length,km,h,
     speed:km/h,smax:Math.max(...l.map(sMax)),smin:Math.min(...l.flatMap(s=>segsM(s).map(p=>p.speed))),
     inc:l.reduce((a,s)=>a+s.incline*s.km,0)/km,imax:Math.max(...l.map(iMax)),
-    elev:l.reduce((a,s)=>a+s.km*1000*s.incline/100,0),kmax:Math.max(...l.map(s=>s.km)),
+    eff:l.reduce((a,s)=>a+effort(s),0),elev:l.reduce((a,s)=>a+s.km*1000*s.incline/100,0),kmax:Math.max(...l.map(s=>s.km)),
     days:new Set(l.map(s=>s.date)).size};
 }
 function range(g,o){
@@ -235,8 +255,9 @@ function short(g,r){
 }
 
 /* ---------- tableau de bord ---------- */
-let gran='week',off=0,metric='km';
+let gran='week',off=0,metric='eff';
 const METRICS={
+  eff:{l:'Effort',u:'pts',f:a=>a.eff,d:0,bar:1},
   km:{l:'Distance',u:'km',f:a=>a.km,d:1,bar:1},
   speed:{l:'Allure moy.',u:'min/km',f:a=>3600/a.speed,t:fmtPace,inv:1},
   smax:{l:'Meilleure allure',u:'min/km',f:a=>3600/a.smax,t:fmtPace,inv:1},
@@ -263,7 +284,8 @@ function renderDash(){
   const k=$('#kpis');
   if(!a){k.innerHTML='<div class="kpi" style="grid-column:span 2"><div class="empty">Aucune séance sur cette période.</div></div>'}
   else k.innerHTML=
-    kpi('Total parcouru',nf(a.km,2),'km',delta(a.km,p&&p.km),'big')+
+    kpi('Indice d\'effort',nf(a.eff,0),'pts',delta(a.eff,p&&p.eff)+`<div class="d">≈ ${nf(a.eff/a.n,0)} pts par séance</div>`,'big')+
+    kpi('Total parcouru',nf(a.km,2),'km',delta(a.km,p&&p.km))+
     kpi('Séances',a.n,'',delta(a.n,p&&p.n))+
     kpi('Durée de marche',dur(a.h),'',delta(a.h,p&&p.h))+
     kpi('Allure moyenne',fmtPace(3600/a.speed),'/km',delta(3600/a.speed,p&&3600/p.speed,-1)+`<div class="d" style="color:var(--mu)">${nf(a.speed,1)} km/h</div>`)+
@@ -311,10 +333,11 @@ function renderRecords(){
   if(!S.length){$('#records').innerHTML='<div class="empty">Enregistrez votre première séance.</div>';return}
   const best=(f)=>S.reduce((a,b)=>f(b)>f(a)?b:a);
   const d=s=>parse(s.date).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
-  const A=agg(S),lk=best(s=>s.km),fs=best(sMax),st=best(iMax),el=best(s=>s.km*s.incline);
+  const A=agg(S),ef=best(effort),lk=best(s=>s.km),fs=best(sMax),st=best(iMax),el=best(s=>s.km*s.incline);
   const row=(a,b,c)=>`<div class="row"><div><b>${a}</b><br><span>${c}</span></div><div class="r"><b>${b}</b></div></div>`;
   $('#records').innerHTML=
     row('Cumul total',nf(A.km,1)+' km',`${A.n} séances · ${dur(A.h)}`)+
+    row('Séance la plus intense',nf(effort(ef),0)+' pts',d(ef))+
     row('Plus longue distance',nf(lk.km,2)+' km',d(lk))+
     row('Meilleure allure',fmtPace(3600/sMax(fs))+' /km',d(fs))+
     row('Pente la plus forte',nf(iMax(st),1)+' %',d(st))+
@@ -456,6 +479,11 @@ $$('.tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.v==='add'&&!editId)res
 $$('#gran button').forEach(b=>b.onclick=()=>{gran=b.dataset.g;off=0;$$('#gran button').forEach(x=>x.classList.toggle('on',x===b));renderDash()});
 $('#prev').onclick=()=>{off--;renderDash()};
 $('#next').onclick=()=>{if(off<0){off++;renderDash()}};
+(()=>{
+  const ex=[[30,5,0,'30 min · 5 km/h · à plat (référence)'],[30,6,0,'30 min · 6 km/h · à plat'],[30,6,5,'30 min · 6 km/h · pente 5 %'],[60,5,0,'60 min · 5 km/h · à plat'],[45,5.5,3,'45 min · 5,5 km/h · pente 3 %']];
+  $('#eff-ex').innerHTML=ex.map(e=>`• ${e[3]} : <b>${nf(effPh({min:e[0],speed:e[1],incline:e[2]}),0)} pts</b>`).join('<br>');
+  $('#eff-lnk').onclick=()=>{const b=$('#eff-info'),o=b.hidden;b.hidden=!o;$('#eff-lnk').setAttribute('aria-expanded',o);$('#eff-lnk').textContent=o?'▲ Masquer l\'explication':'ℹ️ Comment est calculé l\'indice d\'effort ?'};
+})();
 $('#metrics').onclick=e=>{const b=e.target.closest('[data-m]');if(b){metric=b.dataset.m;renderChart()}};
 function refresh(){renderDash();renderHist();renderBackupInfo();updateRepeat()}
 
